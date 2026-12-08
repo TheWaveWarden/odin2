@@ -356,8 +356,13 @@ public:
 class Helpers {
 public:
 	static const Font getAldrichFont(float p_size) {
-#ifdef ODIN_MAC
-		p_size *= 0.81f; // for some reason the font is just larget on mac...
+#ifndef ODIN_WIN
+		// JUCE scales a font so that "ascent + descent" equals the requested height, but platforms read
+		// these from different tables of aldrich_regular.ttf: Windows uses OS/2 usWinAscent/Descent
+		// (1872 + 586 = 2458 units), Linux (FreeType) and macOS (CoreText) use hhea (1475 + 430 = 1905).
+		// The GUI is laid out for Windows, so scale to match it (issue #483). The font itself can't be
+		// fixed: its OFL license reserves the name "Aldrich" for unmodified versions.
+		p_size *= 1905.f / 2458.f;
 #endif
 		static auto typeface_aldrich = Typeface::createSystemTypefaceFor(BinaryData::aldrich_regular_ttf, BinaryData::aldrich_regular_ttfSize);
 		return Font(typeface_aldrich).withHeight(p_size);
