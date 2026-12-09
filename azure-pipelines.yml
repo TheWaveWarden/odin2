@@ -10,10 +10,10 @@ jobs:
   strategy:
     matrix:
       Windows:
-        imageName: 'windows-2019'
+        imageName: 'windows-2022'
         isWindows: True
       Mac:
-        imageName: 'macOS-latest'
+        imageName: 'macOS-15'
         isMac: True
       Linux:
         imageName: 'ubuntu-22.04'
@@ -104,13 +104,22 @@ jobs:
     condition: variables.isMac
 
   - script: |
+      set -e
+      xcodebuild -version
+      # CMake 4 no longer sets CMAKE_OSX_SYSROOT by default. JUCE 6's AU resource step (Rez) needs it
+      # to find AudioUnit/AudioUnit.r in the SDK, so pass the SDK path explicitly.
+      SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)"
+      cmake --version
+      echo "Using SDK: $SDK_PATH"
+      export MACOSX_DEPLOYMENT_TARGET=11.0
       mkdir build
-      cmake -B build -D CMAKE_BUILD_TYPE=Release -D"CMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+      cmake -B build -D CMAKE_BUILD_TYPE=Release -D"CMAKE_OSX_ARCHITECTURES=arm64;x86_64" -D CMAKE_OSX_SYSROOT="$SDK_PATH"
       find .
     displayName: 'Mac: CMake'
     condition: variables.isMac
 
   - script: |
+      set -e
       cmake --build build --config Release
       find .
     displayName: "Mac: Build"
