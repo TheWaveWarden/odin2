@@ -1,8 +1,14 @@
 trigger:
-- master
-- devel
-- cmake_azure
-  
+  branches:
+    include:
+    - master
+    - devel
+    - cmake_azure
+  # Version tags (e.g. v2.4.2) build and publish a GitHub release, see job TaggedRelease
+  tags:
+    include:
+    - 'v*'
+
 jobs:
 
 - job: Build
@@ -10,10 +16,10 @@ jobs:
   strategy:
     matrix:
       Windows:
-        imageName: 'windows-2019'
+        imageName: 'windows-2022'
         isWindows: True
       Mac:
-        imageName: 'macOS-latest'
+        imageName: 'macOS-15'
         isMac: True
       Linux:
         imageName: 'ubuntu-22.04'
@@ -104,13 +110,22 @@ jobs:
     condition: variables.isMac
 
   - script: |
+      set -e
+      xcodebuild -version
+      # CMake 4 no longer sets CMAKE_OSX_SYSROOT by default. JUCE 6's AU resource step (Rez) needs it
+      # to find AudioUnit/AudioUnit.r in the SDK, so pass the SDK path explicitly.
+      SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)"
+      cmake --version
+      echo "Using SDK: $SDK_PATH"
+      export MACOSX_DEPLOYMENT_TARGET=11.0
       mkdir build
-      cmake -B build -D CMAKE_BUILD_TYPE=Release -D"CMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+      cmake -B build -D CMAKE_BUILD_TYPE=Release -D"CMAKE_OSX_ARCHITECTURES=arm64;x86_64" -D CMAKE_OSX_SYSROOT="$SDK_PATH"
       find .
     displayName: 'Mac: CMake'
     condition: variables.isMac
 
   - script: |
+      set -e
       cmake --build build --config Release
       find .
     displayName: "Mac: Build"
@@ -252,6 +267,63 @@ jobs:
       assetUploadMode: 'delete'
       releaseNotesFile: $(Build.ArtifactStagingDirectory)/ReleaseNotes.md
       assets: $(Build.ArtifactStagingDirectory)/*.*
+
+
+#! Publishes a GitHub release for a pushed version tag (vX.Y.Z), after all three builds succeeded.
+#! Release notes come from the matching section of change_log.md.
+#! scripts/prepare-tagged-release.sh stops the release if the tag does not match the version in
+#! CMakeLists.txt, the Mac .pkgproj and the Windows .iss, or if an installer is missing.
+- job: TaggedRelease
+  pool:
+    vmImage: 'ubuntu-latest'
+  dependsOn: Build
+  condition: and(succeeded(), startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
+
+  steps:
+  - task: DownloadPipelineArtifact@2
+    inputs:
+      artifactName: 'MACOS_BUILD'
+      targetPath: $(Build.ArtifactStagingDirectory)
+
+  - task: DownloadPipelineArtifact@2
+    inputs:
+      artifactName: 'WINDOWS_BUILD'
+      targetPath: $(Build.ArtifactStagingDirectory)
+
+  - task: DownloadPipelineArtifact@2
+    inputs:
+      artifactName: 'LINUX_BUILD'
+      targetPath: $(Build.ArtifactStagingDirectory)
+
+  - bash: |
+      set -euo pipefail
+      ls -la "$(Build.ArtifactStagingDirectory)"
+      SOURCE_REF="$(Build.SourceBranch)"
+      bash scripts/prepare-tagged-release.sh "${SOURCE_REF#refs/tags/}" "$(Build.ArtifactStagingDirectory)" "$(Agent.TempDirectory)/ReleaseNotes.md"
+      echo "----- release notes -----"
+      cat "$(Agent.TempDirectory)/ReleaseNotes.md"
+    displayName: Check Version And Create Release Notes
+
+  - task: GitHubRelease@1
+    displayName: "Publish Github Release"
+    inputs:
+      gitHubConnection: TheWaveWardenOdin2AzureConnection2025
+      repositoryName: TheWaveWarden/odin2
+      action: 'create'
+      target: '$(Build.SourceVersion)'
+      tagSource: 'userSpecifiedTag'
+      tag: '$(ODIN_TAG)'
+      title: 'Odin2 $(ODIN_VERSION)'
+      releaseNotesSource: 'filePath'
+      releaseNotesFilePath: '$(Agent.TempDirectory)/ReleaseNotes.md'
+      isDraft: false
+      isPreRelease: false
+      addChangeLog: false
+      assets: |
+        $(Build.ArtifactStagingDirectory)/Odin$(ODIN_VERSION)WinInstaller.exe
+        $(Build.ArtifactStagingDirectory)/Odin$(ODIN_VERSION)MacInstaller.pkg
+        $(Build.ArtifactStagingDirectory)/Odin$(ODIN_VERSION)Linux.zip
+        $(Build.ArtifactStagingDirectory)/Odin2-synth_$(ODIN_DEB_VERSION).deb
 
 
 
