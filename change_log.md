@@ -1,3 +1,6 @@
+# 2.4.2
+- Aldrich font on Linux and macOS is now scaled to match Windows metrics
+- popup menus now open asynchronously
 # 2.4.1
 - Downgrade Ubuntu runner again to downgrade GLIBC version
 # 2.4.0
