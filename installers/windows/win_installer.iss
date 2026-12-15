@@ -1,6 +1,6 @@
 [Setup]
 AppName=Odin2 Synthesizer Plugin
-AppVersion=2.4.1
+AppVersion=2.4.2
 DefaultDirName={cf}
 DefaultGroupName=Odin2
 OutputBaseFilename=Odin2
